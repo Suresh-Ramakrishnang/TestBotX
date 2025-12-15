@@ -1,13 +1,8 @@
-# Starter pipeline
-# Start with a minimal pipeline that you can customize to build and deploy your code.
-# Add steps that build, run tests, deploy, and more:
-# https://aka.ms/yaml
-
 trigger:
 - main
 
 pool:
-  vmImage: 'Default'
+  name: Default
 
 steps:
 - task: UsePythonVersion@0
@@ -21,7 +16,7 @@ steps:
   displayName: 'Install dependencies'
 
 - script: |
-    mkdir -p reports
+    mkdir reports
     pytest tests --html=reports/ado_report.html --json-report --json-report-file=reports/ado_report.json
   displayName: 'Run tests'
 
@@ -29,5 +24,3 @@ steps:
   inputs:
     pathToPublish: 'reports'
     artifactName: 'test-reports'
-    publishLocation: 'Container'
-
