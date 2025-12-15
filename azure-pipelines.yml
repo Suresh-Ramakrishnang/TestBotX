@@ -1,0 +1,23 @@
+trigger:
+- main
+
+pool:
+  name: Default
+
+steps:
+
+- script: |
+    python --version
+    python -m pip install --upgrade pip
+    pip install -r requirements.txt
+  displayName: 'Install dependencies'
+
+- script: |
+    mkdir reports
+    pytest tests --html=reports/ado_report.html --json-report --json-report-file=reports/ado_report.json
+  displayName: 'Run tests'
+
+- task: PublishBuildArtifacts@1
+  inputs:
+    pathToPublish: 'reports'
+    artifactName: 'test-reports'
