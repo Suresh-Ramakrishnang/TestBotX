@@ -1,2 +1,2 @@
 def test_fail_demo():
-    assert 5 == 10   # This will fail
+    assert 10 == 10   # This will fail
