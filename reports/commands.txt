@@ -1,0 +1,16 @@
+git config --global user.name "Suresh-Ramakrishnang"
+
+git config --global user.email "sureshn666.sr@gmail.com"
+
+git remote add origin https://github.com/Suresh-Ramakrishnang/TestBotX.git
+
+https://dev.azure.com/sureshn666sr/TestBotX
+
+.\.venv\Scripts\activate
+
+git push -u origin main
+
+uvicorn backend.main:app --reload
+
+
+python chat/telegram_bot.py
