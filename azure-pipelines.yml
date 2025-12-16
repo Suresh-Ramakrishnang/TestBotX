@@ -8,62 +8,66 @@ jobs:
 - job: TestJob
   displayName: Run pytest and extract summary
 
-steps:
+  steps:
 
-# 1️⃣ Checkout code
-- checkout: self
+  # 1️⃣ Checkout code
+  - checkout: self
 
-# 2️⃣ Use Python
-# - task: UsePythonVersion@0
-  # inputs:
-    # versionSpec: '3.12'
-  # displayName: Use Python 3.12
+  # 2️⃣ Use Python
+  # - task: UsePythonVersion@0
+  #   inputs:
+  #     versionSpec: '3.12'
+  #   displayName: Use Python 3.12
 
-# 3️⃣ Install dependencies
-- powershell: |
-    python --version
-    # python -m pip install --upgrade pip
-    pip install -r requirements.txt
-  displayName: Install dependencies
+  # 3️⃣ Install dependencies
+  - powershell: |
+      python --version
+      # python -m pip install --upgrade pip
+      pip install -r requirements.txt
+    displayName: Install dependencies
 
-# 4️⃣ Run pytest and generate reports (IMPORTANT FIX)
-- powershell: |
-    pytest tests `
-      --json-report `
-      --json-report-file="$(System.DefaultWorkingDirectory)\report.json" `
-      --html="$(System.DefaultWorkingDirectory)\report.html" `
-      --self-contained-html
-    exit 0
-  displayName: Run pytest and generate reports
-  continueOnError: true
+  # 4️⃣ Run pytest and generate reports (IMPORTANT FIX)
+  - powershell: |
+      pytest tests `
+        --json-report `
+        --json-report-file="$(System.DefaultWorkingDirectory)\report.json" `
+        --html="$(System.DefaultWorkingDirectory)\report.html" `
+        --self-contained-html
+    displayName: Run pytest and generate reports
+    continueOnError: true   # ✅ ensures reports even if tests fail
 
-# 5️⃣ Debug – confirm report files exist
-- powershell: |
-    Write-Host "Listing working directory:"
-    Get-ChildItem "$(System.DefaultWorkingDirectory)"
-  displayName: Debug – list files
+  # 5️⃣ Debug – confirm report files exist
+  - powershell: |
+      Write-Host "Listing working directory:"
+      Get-ChildItem "$(System.DefaultWorkingDirectory)"
+    displayName: Debug – list files
 
-# 6️⃣ Extract pytest summary (PIPELINE-SCOPED VARIABLES)
-- task: PowerShell@2
-  name: pytestSummary
-  displayName: Extract pytest summary
-  inputs:
-    targetType: inline
-    script: |
-      $json = Get-Content "$(System.DefaultWorkingDirectory)\report.json" | ConvertFrom-Json
-      $s = $json.summary
+  # 6️⃣ Extract pytest summary (PIPELINE-SCOPED VARIABLES)
+  - task: PowerShell@2
+    name: pytestSummary
+    displayName: Extract pytest summary
+    inputs:
+      targetType: inline
+      script: |
+        if (-Not (Test-Path "$(System.DefaultWorkingDirectory)\report.json")) {
+          Write-Host "report.json not found"
+          exit 0
+        }
 
-      Write-Host "##vso[task.setvariable variable=TOTAL;isOutput=true]$($s.total)"
-      Write-Host "##vso[task.setvariable variable=PASSED;isOutput=true]$($s.passed)"
-      Write-Host "##vso[task.setvariable variable=FAILED;isOutput=true]$($s.failed)"
-      Write-Host "##vso[task.setvariable variable=SKIPPED;isOutput=true]$($s.skipped)"
-      Write-Host "##vso[task.setvariable variable=DURATION;isOutput=true]$([Math]::Round($s.duration,2))"
-  condition: always()
+        $json = Get-Content "$(System.DefaultWorkingDirectory)\report.json" | ConvertFrom-Json
+        $s = $json.summary
 
-# 7️⃣ Publish artifacts (optional, but safe)
-- task: PublishPipelineArtifact@1
-  condition: always()
-  inputs:
-    targetPath: '$(System.DefaultWorkingDirectory)'
-    artifact: 'test-reports'
-    publishLocation: 'pipeline'
+        Write-Host "##vso[task.setvariable variable=TOTAL;isOutput=true]$($s.total)"
+        Write-Host "##vso[task.setvariable variable=PASSED;isOutput=true]$($s.passed)"
+        Write-Host "##vso[task.setvariable variable=FAILED;isOutput=true]$($s.failed)"
+        Write-Host "##vso[task.setvariable variable=SKIPPED;isOutput=true]$($s.skipped)"
+        Write-Host "##vso[task.setvariable variable=DURATION;isOutput=true]$([Math]::Round($s.duration,2))"
+    condition: always()
+
+  # 7️⃣ Publish artifacts (optional, but safe)
+  - task: PublishPipelineArtifact@1
+    condition: always()
+    inputs:
+      targetPath: '$(System.DefaultWorkingDirectory)'
+      artifact: 'test-reports'
+      publishLocation: 'pipeline'
