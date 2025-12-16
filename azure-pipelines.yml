@@ -44,6 +44,13 @@ steps:
     $json = Get-Content "$(System.DefaultWorkingDirectory)\report.json" | ConvertFrom-Json
     $s = $json.summary
 
+    Write-Host "Extracted summary:"
+    Write-Host "TOTAL=$($s.total)"
+    Write-Host "PASSED=$($s.passed)"
+    Write-Host "FAILED=$($s.failed)"
+    Write-Host "SKIPPED=$($s.skipped)"
+    Write-Host "DURATION=$([Math]::Round($s.duration,2))"
+
     Write-Host "##vso[task.setvariable variable=TOTAL;isOutput=true]$($s.total)"
     Write-Host "##vso[task.setvariable variable=PASSED;isOutput=true]$($s.passed)"
     Write-Host "##vso[task.setvariable variable=FAILED;isOutput=true]$($s.failed)"
