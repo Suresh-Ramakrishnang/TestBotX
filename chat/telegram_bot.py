@@ -159,6 +159,7 @@ def get_pipeline_summary(run_id):
         return None
 
     data = response.json()
+    print("Pipeline Run Data:", data)
     variables = data.get("variables", {})
 
     # 🔍 DEBUG (keep temporarily)
