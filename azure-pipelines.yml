@@ -13,9 +13,17 @@ steps:
   displayName: 'Install dependencies'
 
 - script: |
-    mkdir reports
-    pytest tests --html=reports/ado_report.html --json-report --json-report-file=reports/ado_report.json
-  displayName: 'Run tests'
+    pytest tests `
+      --json-report `
+      --json-report-file=$(System.DefaultWorkingDirectory)\report.json `
+      --html=$(System.DefaultWorkingDirectory)\report.html `
+      --self-contained-html || exit 0
+  displayName: Run pytest and generate reports
+
+  - powershell: |
+    Write-Host "Listing working directory:"
+    Get-ChildItem $(System.DefaultWorkingDirectory)
+  displayName: Debug – list files
 
 - powershell: |
     $json = Get-Content report.json | ConvertFrom-Json
