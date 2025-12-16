@@ -17,7 +17,27 @@ steps:
     pytest tests --html=reports/ado_report.html --json-report --json-report-file=reports/ado_report.json
   displayName: 'Run tests'
 
-- task: PublishBuildArtifacts@1
+- script: |
+    python - <<EOF
+    import json, os
+
+    with open("report.json") as f:
+        data = json.load(f)
+
+    s = data["summary"]
+
+    print(f"##vso[task.setvariable variable=TOTAL]{s['total']}")
+    print(f"##vso[task.setvariable variable=PASSED]{s['passed']}")
+    print(f"##vso[task.setvariable variable=FAILED]{s['failed']}")
+    print(f"##vso[task.setvariable variable=SKIPPED]{s['skipped']}")
+    print(f"##vso[task.setvariable variable=DURATION]{round(s['duration'],2)}")
+    EOF
+  displayName: Extract pytest summary
+  condition: always()
+
+- task: PublishPipelineArtifact@1
+  condition: always()
   inputs:
-    pathToPublish: 'reports'
-    artifactName: 'test-reports'
+    targetPath: '$(System.DefaultWorkingDirectory)'
+    artifact: 'test-reports'
+    publishLocation: 'pipeline'
