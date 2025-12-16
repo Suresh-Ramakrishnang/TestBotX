@@ -14,3 +14,6 @@ uvicorn backend.main:app --reload
 
 
 python chat/telegram_bot.py
+
+az devops configure --defaults organization=https://dev.azure.com/sureshn666sr/TestBotX
+az devops configure --defaults organization=https://dev.azure.com/sureshn666sr project=TestBotX
