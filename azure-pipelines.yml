@@ -17,21 +17,16 @@ steps:
     pytest tests --html=reports/ado_report.html --json-report --json-report-file=reports/ado_report.json
   displayName: 'Run tests'
 
-- script: |
-    python - <<EOF
-    import json, os
+- powershell: |
+    $json = Get-Content report.json | ConvertFrom-Json
+    $s = $json.summary
 
-    with open("report.json") as f:
-        data = json.load(f)
-
-    s = data["summary"]
-
-    print(f"##vso[task.setvariable variable=TOTAL]{s['total']}")
-    print(f"##vso[task.setvariable variable=PASSED]{s['passed']}")
-    print(f"##vso[task.setvariable variable=FAILED]{s['failed']}")
-    print(f"##vso[task.setvariable variable=SKIPPED]{s['skipped']}")
-    print(f"##vso[task.setvariable variable=DURATION]{round(s['duration'],2)}")
-    EOF
+    Write-Host "##vso[task.setvariable variable=TOTAL;isOutput=true]$($s.total)"
+    Write-Host "##vso[task.setvariable variable=PASSED;isOutput=true]$($s.passed)"
+    Write-Host "##vso[task.setvariable variable=FAILED;isOutput=true]$($s.failed)"
+    Write-Host "##vso[task.setvariable variable=SKIPPED;isOutput=true]$($s.skipped)"
+    Write-Host "##vso[task.setvariable variable=DURATION;isOutput=true]$([Math]::Round($s.duration,2))"
+  name: pytestSummary
   displayName: Extract pytest summary
   condition: always()
 
