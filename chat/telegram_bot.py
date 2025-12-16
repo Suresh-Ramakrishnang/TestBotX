@@ -152,17 +152,33 @@ def get_pipeline_summary(run_id):
     )
 
     if response.status_code != 200:
+        print("REST error:", response.text)
         return None
 
-    variables = response.json().get("variables", {})
+    data = response.json()
+    variables = data.get("variables", {})
 
-    return {
-        "total": variables.get("TOTAL", {}).get("value", 0),
-        "passed": variables.get("PASSED", {}).get("value", 0),
-        "failed": variables.get("FAILED", {}).get("value", 0),
-        "skipped": variables.get("SKIPPED", {}).get("value", 0),
-        "duration": variables.get("DURATION", {}).get("value", 0),
+    # 🔍 DEBUG (keep temporarily)
+    print("PIPELINE VARIABLES FROM REST:")
+    for k, v in variables.items():
+        print(k, "=", v)
+
+    def get_var(name):
+        return variables.get(f"pytestSummary.{name}", {}).get("value")
+
+    summary = {
+        "total": get_var("TOTAL"),
+        "passed": get_var("PASSED"),
+        "failed": get_var("FAILED"),
+        "skipped": get_var("SKIPPED"),
+        "duration": get_var("DURATION"),
     }
+
+    # If all values are None → summary not available
+    if all(v is None for v in summary.values()):
+        return None
+
+    return summary
 
 def pipeline_watcher(run_id, update):
     global PIPELINE_RUNNING, CURRENT_RUN_ID
@@ -214,6 +230,7 @@ def pipeline_watcher(run_id, update):
 
             # 📥 Download reports
             summary = get_pipeline_summary(run_id)
+            print("Pipeline Summary:", summary)
 
             if summary:
                 update.message.reply_text(
