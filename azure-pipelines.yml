@@ -4,6 +4,10 @@ trigger:
 pool:
   name: Default   # your self-hosted agent pool
 
+jobs:
+- job: TestJob
+  displayName: Run pytest and extract summary
+
 steps:
 
 # 1️⃣ Checkout code
@@ -40,24 +44,20 @@ steps:
   displayName: Debug – list files
 
 # 6️⃣ Extract pytest summary (PIPELINE-SCOPED VARIABLES)
-- powershell: |
-    $json = Get-Content "$(System.DefaultWorkingDirectory)\report.json" | ConvertFrom-Json
-    $s = $json.summary
-
-    Write-Host "Extracted summary:"
-    Write-Host "TOTAL=$($s.total)"
-    Write-Host "PASSED=$($s.passed)"
-    Write-Host "FAILED=$($s.failed)"
-    Write-Host "SKIPPED=$($s.skipped)"
-    Write-Host "DURATION=$([Math]::Round($s.duration,2))"
-
-    Write-Host "##vso[task.setvariable variable=TOTAL;isOutput=true]$($s.total)"
-    Write-Host "##vso[task.setvariable variable=PASSED;isOutput=true]$($s.passed)"
-    Write-Host "##vso[task.setvariable variable=FAILED;isOutput=true]$($s.failed)"
-    Write-Host "##vso[task.setvariable variable=SKIPPED;isOutput=true]$($s.skipped)"
-    Write-Host "##vso[task.setvariable variable=DURATION;isOutput=true]$([Math]::Round($s.duration,2))"
+- task: PowerShell@2
   name: pytestSummary
   displayName: Extract pytest summary
+  inputs:
+    targetType: inline
+    script: |
+      $json = Get-Content "$(System.DefaultWorkingDirectory)\report.json" | ConvertFrom-Json
+      $s = $json.summary
+
+      Write-Host "##vso[task.setvariable variable=TOTAL;isOutput=true]$($s.total)"
+      Write-Host "##vso[task.setvariable variable=PASSED;isOutput=true]$($s.passed)"
+      Write-Host "##vso[task.setvariable variable=FAILED;isOutput=true]$($s.failed)"
+      Write-Host "##vso[task.setvariable variable=SKIPPED;isOutput=true]$($s.skipped)"
+      Write-Host "##vso[task.setvariable variable=DURATION;isOutput=true]$([Math]::Round($s.duration,2))"
   condition: always()
 
 # 7️⃣ Publish artifacts (optional, but safe)
