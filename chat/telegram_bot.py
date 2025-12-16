@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 AZURE_ORG = os.getenv("AZURE_ORG")
+AZURE_ORG2 = os.getenv("AZURE_ORG2")
 AZURE_PROJECT = os.getenv("AZURE_PROJECT")
 AZURE_PIPELINE_ID = os.getenv("AZURE_PIPELINE_ID")
 AZURE_PAT = os.getenv("AZURE_PAT")
@@ -144,8 +145,10 @@ def download_reports(run_id):
     return result
 
 def get_pipeline_summary(run_id):
-    url = f"https://dev.azure.com/{AZURE_ORG}/{AZURE_PROJECT}/_apis/pipelines/runs/{run_id}?api-version=7.1-preview.1"
-
+    url = (
+    f"https://dev.azure.com/{AZURE_ORG2}/{AZURE_PROJECT}/_apis/pipelines/{AZURE_PIPELINE_ID}/runs/{run_id}?api-version=7.1-preview.1"
+)
+    # print("URL:", url)
     response = requests.get(
         url,
         auth=HTTPBasicAuth("", AZURE_PAT)
@@ -228,10 +231,9 @@ def pipeline_watcher(run_id, update):
        # ✅ Pipeline finished
         if result_status is not None:
 
-            # 📥 Download reports
+            
             summary = get_pipeline_summary(run_id)
             print("Pipeline Summary:", summary)
-
             if summary:
                 update.message.reply_text(
                     "📊 *Test Summary*\n\n"
