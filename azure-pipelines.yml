@@ -29,16 +29,15 @@ jobs:
   # 4️⃣ Run pytest and generate reports (IMPORTANT FIX)
   - powershell: |
       mkdir reports -Force
-
       pytest tests `
-        --json-report `
-        --json-report-file="reports/report.json" `
-        --html="reports/report.html" `
-        --self-contained-html
-
-      exit 0
-    displayName: Run pytest and generate reportsss
-    continueOnError: true   # ✅ ensures reports even if tests fail
+          --junitxml=$(System.DefaultWorkingDirectory)\results.xml `
+          --json-report `
+          --json-report-file=$(System.DefaultWorkingDirectory)\report.json `
+          --html=$(System.DefaultWorkingDirectory)\report.html `
+          --self-contained-html
+        exit 0
+    displayName: Run pytest and generate reports
+    continueOnError: true  # ✅ ensures reports even if tests fail
 
   # 5️⃣ Debug – confirm report files exist
   - powershell: |
@@ -67,6 +66,31 @@ jobs:
         Write-Host "##vso[task.setvariable variable=SKIPPED;isOutput=true]$($s.skipped)"
         Write-Host "##vso[task.setvariable variable=DURATION;isOutput=true]$([Math]::Round($s.duration,2))"
     condition: always()
+  - powershell: |
+      $json = Get-Content report.json | ConvertFrom-Json
+      $s = $json.summary
+
+      $msg = @"
+      TestAutoBotX:
+      🧪 Total: $($s.total)
+      ✅ Passed: $($s.passed)
+      ❌ Failed: $($s.failed)
+      ⚠️ Skipped: $($s.skipped)
+      ⏱ Duration: $([math]::Round($s.duration,2))s
+      "@
+
+          $token = "$(TELEGRAM_BOT_TOKEN)"
+          $chatId = "$(TELEGRAM_CHAT_ID)"
+
+          Invoke-RestMethod `
+            -Uri "https://api.telegram.org/bot$token/sendMessage" `
+            -Method POST `
+            -ContentType "application/json" `
+            -Body (@{
+              chat_id = $chatId
+              text = $msg
+            } | ConvertTo-Json)
+    displayName: "Send pytest summary to Telegram"
 
   # 7️⃣ Publish artifacts (optional, but safe)
   - task: PublishPipelineArtifact@1
@@ -75,3 +99,11 @@ jobs:
       targetPath: 'reports'
       artifact: 'test-reports'
       publishLocation: 'pipeline'
+
+  - task: PublishTestResults@2
+    displayName: Publish pytest results
+    condition: always()
+    inputs:
+      testResultsFormat: 'JUnit'
+      testResultsFiles: 'results.xml'
+      testRunTitle: 'Pytest Automated Tests'
