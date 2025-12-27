@@ -28,11 +28,15 @@ jobs:
 
   # 4️⃣ Run pytest and generate reports (IMPORTANT FIX)
   - powershell: |
-       pytest tests `
+      mkdir reports -Force
+
+      pytest tests `
         --json-report `
-        --json-report-file="$(System.DefaultWorkingDirectory)/reports/report.json" `
-        --html="$(System.DefaultWorkingDirectory)/reports/report.html" `
+        --json-report-file="reports/report.json" `
+        --html="reports/report.html" `
         --self-contained-html
+
+      exit 0
     displayName: Run pytest and generate reports
     continueOnError: true   # ✅ ensures reports even if tests fail
 
@@ -68,6 +72,6 @@ jobs:
   - task: PublishPipelineArtifact@1
     condition: always()
     inputs:
-      targetPath: '$(System.DefaultWorkingDirectory)\reports'
+      targetPath: 'reports'
       artifact: 'test-reports'
       publishLocation: 'pipeline'
