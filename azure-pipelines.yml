@@ -29,10 +29,10 @@ jobs:
   # 4️⃣ Run pytest and generate reports (IMPORTANT FIX)
   - powershell: |
       pytest tests `
-        --junitxml=$(System.DefaultWorkingDirectory)\results.xml `
+        --junitxml="$(System.DefaultWorkingDirectory)\results.xml" `
         --json-report `
-        --json-report-file=report.json
-        --html=$(System.DefaultWorkingDirectory)\report.html `
+        --json-report-file="$(System.DefaultWorkingDirectory)\report.json" `
+        --html="$(System.DefaultWorkingDirectory)\report.html" `
         --self-contained-html
       exit 0
     displayName: Run pytest and generate reports
