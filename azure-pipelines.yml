@@ -30,7 +30,6 @@ jobs:
   - powershell: |
       mkdir reports -Force
       pytest tests `
-          
           --json-report `
           --json-report-file=$(System.DefaultWorkingDirectory)\reports\report.json `
           --html=$(System.DefaultWorkingDirectory)\reports\report.html `
