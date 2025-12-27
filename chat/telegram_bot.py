@@ -1,122 +1,82 @@
-import zipfile
 import os
 import json
 import time
 import threading
-import requests
+import zipfile
 import subprocess
+import requests
 from requests.auth import HTTPBasicAuth
 from telegram.ext import Updater, CommandHandler
 from dotenv import load_dotenv
 
-# Load environment variables
+# =========================
+# ENV
+# =========================
 load_dotenv()
+
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-AZURE_ORG = os.getenv("AZURE_ORG")
-AZURE_ORG2 = os.getenv("AZURE_ORG2")
-AZURE_PROJECT = os.getenv("AZURE_PROJECT")
+AZURE_ORG = os.getenv("AZURE_ORG")               # sureshn666sr
+AZURE_PROJECT = os.getenv("AZURE_PROJECT")       # TestBotX
 AZURE_PIPELINE_ID = os.getenv("AZURE_PIPELINE_ID")
 AZURE_PAT = os.getenv("AZURE_PAT")
 
-
-# Your FastAPI backend endpoint
-BACKEND_URL = "http://127.0.0.1:8000/run-tests"
-
-
-# ============================
-# /start COMMAND
-# ============================
-def start(update, context):
-    update.message.reply_text(
-        "🤖 TestBotX Online!\n"
-        "Send /run to execute the test suite."
-    )
-
-
-# ============================
-# /run COMMAND
-# ============================
-def run_tests(update, context):
-    update.message.reply_text("⏳ Running tests... please wait...")
-
-    try:
-        # Call FastAPI backend
-        response = requests.post(BACKEND_URL)
-        result = response.json()
-
-        summary = result.get("summary", {})
-
-        # ========= 1️⃣ SUMMARY MESSAGE =========
-        message = (
-            "✅ *Test Execution Completed*\n\n"
-            f"🧪 *Total Tests:* {summary.get('total', 0)}\n"
-            f"✔️ *Passed:* {summary.get('passed', 0)}\n"
-            f"❌ *Failed:* {summary.get('failed', 0)}\n"
-            f"⚠️ *Skipped:* {summary.get('skipped', 0)}\n"
-            f"⏱ *Duration:* {summary.get('duration', 0)}s\n\n"
-            f"📄 *HTML Report:* `{result.get('report_html', '')}`\n"
-            f"📊 *JSON Report:* `{result.get('report_json', '')}`"
-        )
-
-        update.message.reply_text(message, parse_mode="Markdown")
-
-        # ========= 2️⃣ FAILURE HANDLING =========
-        if summary.get('failed', 0) > 0:
-            update.message.reply_text("⚠️ Failures detected! Sending AI suggestions...")
-
-            failures = result.get("failures", [])
-
-            # Build readable failure text for AI
-            failure_text = "\n\n".join([
-                f"Test: {f['name']}\nError:\n{f['message']}"
-                for f in failures
-            ])
-
-            # ========= 3️⃣ AI PLACEHOLDER =========
-            # (Later we will replace this with real ChatGPT API)
-            ai_msg = (
-                "🤖 *AI Analysis*\n\n"
-                "Possible Cause: Locator mismatch, timeout issue, or assertion failure.\n"
-                "Suggested Fix: Check XPATH/CSS selectors, increase wait time, "
-                "or validate expected values."
-            )
-
-            update.message.reply_text(ai_msg, parse_mode="Markdown")
-
-    except Exception as e:
-        update.message.reply_text(f"❌ Error: {str(e)}")
-
-
-# ============================
-# /run_ci COMMAND (Trigger Azure DevOps Pipeline)
-# ============================
-# /r Check Agent is Online
+# =========================
+# GLOBAL STATE
+# =========================
 PIPELINE_RUNNING = False
 CURRENT_RUN_ID = None
+
+# =========================
+# BASIC COMMANDS
+# =========================
+def start(update, context):
+    update.message.reply_text(
+        "🤖 TestBotX Online\n"
+        "Use /run_ci to trigger pipeline"
+    )
+
+# =========================
+# AGENT CHECK
+# =========================
 def is_agent_online():
     cmd = [
         "az", "pipelines", "agent", "list",
-        "--pool-id", "1"
+        "--pool-id", "1",
+        "--output", "json"
     ]
 
-    result = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        shell=True
-    )
-
+    result = subprocess.run(cmd, capture_output=True, text=True, shell=True)
     if result.returncode != 0:
         return False, None
 
     agents = json.loads(result.stdout)
-
     for agent in agents:
         if agent.get("status") == "online":
             return True, agent.get("name")
 
     return False, None
-# Wait for Pipline completion
+
+# =========================
+# PIPELINE RUN → BUILD ID
+# =========================
+def get_build_id_from_run(run_id):
+    url = (
+        f"https://dev.azure.com/{AZURE_ORG}/{AZURE_PROJECT}"
+        f"/_apis/pipelines/{AZURE_PIPELINE_ID}/runs/{run_id}"
+        f"?api-version=7.1"
+    )
+
+    resp = requests.get(url, auth=HTTPBasicAuth("", AZURE_PAT))
+    if resp.status_code != 200:
+        print("❌ Pipeline run fetch failed:", resp.text)
+        return None
+
+    data = resp.json()
+    return data.get("resources", {}).get("build", {}).get("id")
+
+# =========================
+# DOWNLOAD REPORTS
+# =========================
 def download_reports(run_id):
     cmd = [
         "az", "pipelines", "runs", "artifact", "download",
@@ -125,10 +85,9 @@ def download_reports(run_id):
         "--path", "reports"
     ]
 
-    # 🔑 ArtifactTool needs PAT explicitly
     env = os.environ.copy()
-    env["AZURE_DEVOPS_EXT_ARTIFACTTOOL_PATVAR"] = AZURE_PAT
     env["AZURE_DEVOPS_EXT_PAT"] = AZURE_PAT
+    env["AZURE_DEVOPS_EXT_ARTIFACTTOOL_PATVAR"] = AZURE_PAT
 
     result = subprocess.run(
         cmd,
@@ -139,232 +98,180 @@ def download_reports(run_id):
     )
 
     if result.returncode != 0:
-        print("Artifact download failed:", result.stderr)
-        return result
+        print("❌ Artifact download failed:", result.stderr)
+        return False
 
-    return result
+    return True
 
-def get_pipeline_summary(run_id):
-    url = (
-    f"https://dev.azure.com/{AZURE_ORG2}/{AZURE_PROJECT}/_apis/pipelines/{AZURE_PIPELINE_ID}/runs/{run_id}?api-version=7.1-preview.1"
-)
-    # print("URL:", url)
-    response = requests.get(
-        url,
-        auth=HTTPBasicAuth("", AZURE_PAT)
-    )
-
-    if response.status_code != 200:
-        print("REST error:", response.text)
+# =========================
+# PARSE PYTEST SUMMARY
+# =========================
+def parse_pytest_summary():
+    path = "reports/report.json"
+    if not os.path.exists(path):
         return None
 
-    data = response.json()
-    print("Pipeline Run Data:", data)
-    variables = data.get("variables", {})
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
 
-    # 🔍 DEBUG (keep temporarily)
-    print("PIPELINE VARIABLES FROM REST:")
-    for k, v in variables.items():
-        print(k, "=", v)
-
-    def get_var(name):
-        return variables.get(f"pytestSummary.{name}", {}).get("value")
-
-    summary = {
-        "total": get_var("TOTAL"),
-        "passed": get_var("PASSED"),
-        "failed": get_var("FAILED"),
-        "skipped": get_var("SKIPPED"),
-        "duration": get_var("DURATION"),
+    s = data.get("summary", {})
+    return {
+        "total": s.get("total", 0),
+        "passed": s.get("passed", 0),
+        "failed": s.get("failed", 0),
+        "skipped": s.get("skipped", 0),
+        "duration": round(s.get("duration", 0), 2),
     }
 
-    # If all values are None → summary not available
-    if all(v is None for v in summary.values()):
-        return None
-
-    return summary
-
+# =========================
+# PIPELINE WATCHER
+# =========================
 def pipeline_watcher(run_id, update):
     global PIPELINE_RUNNING, CURRENT_RUN_ID
 
-    waited = 0
-    max_wait = 90  # seconds
+    try:
+        while True:
+            cmd = [
+                "az", "pipelines", "runs", "show",
+                "--id", str(run_id),
+                "--output", "json"
+            ]
 
-    while True:
-        cmd = [
-            "az", "pipelines", "runs", "show",
-            "--id", str(run_id),
-            "--output", "json"
-        ]
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                shell=True
+            )
 
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            shell=True
-        )
-        data = json.loads(result.stdout)
-        status = data.get("status")
-        result_status = data.get("result")
-        update.message.reply_text(f"The current status is: {waited} ({result_status})({status})")
-
-        if result.returncode != 0:
-            update.message.reply_text("❌ Unable to fetch pipeline status.")
-            break
-
-        
-
-        # 🚨 Agent not picking job
-        if result_status is None:
-            
-            if waited >= max_wait:
-                update.message.reply_text(
-                    "⚠️ *Agent Not Running*\n\n"
-                    "Pipeline is queued but no agent picked it up.\n\n"
-                    "👉 Please start your agent:\n"
-                    "`cd C:\\Users\\sures\\Azure Agents`\n"
-                    "`run.cmd`",
-                    parse_mode="Markdown"
-                )
+            if result.returncode != 0:
+                update.message.reply_text("❌ Unable to fetch pipeline status.")
                 break
 
-        # ✅ Pipeline finished
-       # ✅ Pipeline finished
-        if result_status is not None:
+            data = json.loads(result.stdout)
 
-            
-            summary = get_pipeline_summary(run_id)
-            print("Pipeline Summary:", summary)
-            if summary:
-                update.message.reply_text(
-                    "📊 *Test Summary*\n\n"
-                    f"🧪 *Total:* {summary['total']}\n"
-                    f"✅ *Passed:* {summary['passed']}\n"
-                    f"❌ *Failed:* {summary['failed']}\n"
-                    f"⚠️ *Skipped:* {summary['skipped']}\n"
-                    f"⏱ *Duration:* {summary['duration']}s",
-                    parse_mode="Markdown"
-            )
-            else:
-                update.message.reply_text("⚠️ Unable to fetch test summary.")
-           
+            # ✅ CORRECT FIELDS
+            state = data.get("state")        # queued | inProgress | completed
+            result_status = data.get("result")  # succeeded | failed | canceled
 
-            # Final status message
+            print(f"[WATCHER] state={state}, result={result_status}")
+
+            # ✅ COMPLETION CHECK
             if result_status == "succeeded":
-                update.message.reply_text("✅ *Pipeline Completed Successfully!* 🎉", parse_mode="Markdown")
-            elif result_status == "failed":
-                update.message.reply_text("❌ *Pipeline Completed with Failures* 🚨", parse_mode="Markdown")
-            else:
-                update.message.reply_text(f"⚠️ Pipeline completed with status: {result_status}")
 
-            break
+                if result_status == "succeeded":
+                    update.message.reply_text(
+                        "✅ *Pipeline Completed Successfully!* 🎉",
+                        parse_mode="Markdown"
+                    )
+                    update.message.reply_text("📥 Downloading test reports...")
+                    ok = download_reports(run_id)
 
+                    if not ok:
+                        update.message.reply_text("❌ Failed to download test reports.")
+                    else:
+                        summary = parse_pytest_summary()
 
-        # Total timeout to prevent infinite loop
-        if waited >= 600:  # 10 minutes
-            update.message.reply_text("⏰ Pipeline timed out after 10 minutes.")
-            break
+                        if summary:
+                            update.message.reply_text(
+                                "📊 *Test Summary*\n\n"
+                                f"🧪 Total: {summary['total']}\n"
+                                f"✅ Passed: {summary['passed']}\n"
+                                f"❌ Failed: {summary['failed']}\n"
+                                f"⚠️ Skipped: {summary['skipped']}\n"
+                                f"⏱ Duration: {summary['duration']}s",
+                                parse_mode="Markdown"
+                            )
+                        else:
+                            update.message.reply_text("⚠️ Unable to parse pytest report.")
+                elif result_status == "failed":
+                    update.message.reply_text(
+                        "❌ *Pipeline Completed with Failures* 🚨",
+                        parse_mode="Markdown"
+                    )
+                else:
+                    update.message.reply_text(
+                        f"⚠️ Pipeline completed with status: {result_status}"
+                    )
 
-        time.sleep(15)
-        waited += 15
+                break
 
-    # 🔓 Unlock after watcher finishes
-    PIPELINE_RUNNING = False
-    CURRENT_RUN_ID = None
+            time.sleep(15)
 
-
+    finally:
+        # 🔓 ALWAYS reset flags
+        PIPELINE_RUNNING = False
+        CURRENT_RUN_ID = None
+# =========================
+# /run_ci
+# =========================
 def run_ci(update, context):
     global PIPELINE_RUNNING, CURRENT_RUN_ID
 
-    # 🔒 Block if already running
     if PIPELINE_RUNNING:
         update.message.reply_text(
-            "⏳ A pipeline is already running.\n"
-            "Please wait until it completes."
+            "⏳ A pipeline is already running.\nPlease wait."
         )
         return
 
-    # 🔍 Check agent status
     online, agent_name = is_agent_online()
     if not online:
         update.message.reply_text(
-            "⚠️ *Agent Not Running*\n\n"
-            "Please start the agent on your laptop:\n"
+            "⚠️ Agent not running\n\n"
             "`cd C:\\Users\\sures\\Azure Agents`\n"
             "`run.cmd`",
             parse_mode="Markdown"
         )
         return
 
-    # 🔒 Lock execution
     PIPELINE_RUNNING = True
 
     update.message.reply_text(
-        f"🟢 Agent *{agent_name}* is online.\n"
-        "🚀 Triggering Azure DevOps pipeline...",
+        f"🟢 Agent *{agent_name}* online\n🚀 Triggering pipeline...",
         parse_mode="Markdown"
     )
 
-    try:
-        # Trigger pipeline
-        cmd = [
-            "az", "pipelines", "run",
-            "--id", AZURE_PIPELINE_ID,
-            "--branch", "main",
-            "--output", "json"
-        ]
+    cmd = [
+        "az", "pipelines", "run",
+        "--id", AZURE_PIPELINE_ID,
+        "--branch", "main",
+        "--output", "json"
+    ]
 
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            shell=True
-        )
+    result = subprocess.run(cmd, capture_output=True, text=True, shell=True)
+    if result.returncode != 0:
+        PIPELINE_RUNNING = False
+        update.message.reply_text("❌ Failed to trigger pipeline")
+        return
 
-        if result.returncode != 0:
-            PIPELINE_RUNNING = False
-            update.message.reply_text("❌ Failed to trigger pipeline.")
-            return
+    run_id = json.loads(result.stdout)["id"]
+    CURRENT_RUN_ID = run_id
 
-        data = json.loads(result.stdout)
-        run_id = data.get("id")
-        CURRENT_RUN_ID = run_id
+    update.message.reply_text(
+        f"🆔 Run ID: `{run_id}`\n⏳ Waiting for completion...",
+        parse_mode="Markdown"
+    )
 
-        update.message.reply_text(
-            f"🆔 Pipeline Run ID: `{run_id}`\n"
-            "⏳ Execution started. Waiting for completion...",
-            parse_mode="Markdown"
-        )
-
-        # ⏱ Wait for completion
-        threading.Thread(
+    threading.Thread(
         target=pipeline_watcher,
         args=(run_id, update),
         daemon=True
-        ).start()
+    ).start()
 
-    except Exception as e:
-        update.message.reply_text(f"❌ Error: {str(e)}")
-
-
-# ============================
-# MAIN BOT LAUNCHER
-# ============================
+# =========================
+# MAIN
+# =========================
 def main():
     updater = Updater(TOKEN, use_context=True)
     dispatcher = updater.dispatcher
 
-    # Command Handlers
     dispatcher.add_handler(CommandHandler("start", start))
-    dispatcher.add_handler(CommandHandler("run", run_tests))
+    # dispatcher.add_handler(CommandHandler("run", run_tests))
     dispatcher.add_handler(CommandHandler("run_ci", run_ci))
 
-
-
-    print("Bot polling started (with detailed test summary + AI suggestions)")
+    print("🤖 Telegram bot started. Waiting for commands...")
     updater.start_polling()
     updater.idle()
-
 
 if __name__ == "__main__":
     main()

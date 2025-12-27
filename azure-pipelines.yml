@@ -28,10 +28,10 @@ jobs:
 
   # 4️⃣ Run pytest and generate reports (IMPORTANT FIX)
   - powershell: |
-      pytest tests `
+       pytest tests `
         --json-report `
-        --json-report-file="$(System.DefaultWorkingDirectory)\report.json" `
-        --html="$(System.DefaultWorkingDirectory)\report.html" `
+        --json-report-file="$(System.DefaultWorkingDirectory)/reports/report.json" `
+        --html="$(System.DefaultWorkingDirectory)/reports/report.html" `
         --self-contained-html
     displayName: Run pytest and generate reports
     continueOnError: true   # ✅ ensures reports even if tests fail
@@ -49,12 +49,12 @@ jobs:
     inputs:
       targetType: inline
       script: |
-        if (-Not (Test-Path "$(System.DefaultWorkingDirectory)\report.json")) {
+        if (-Not (Test-Path "$(System.DefaultWorkingDirectory)\reports\report.json")) {
           Write-Host "report.json not found"
           exit 0
         }
 
-        $json = Get-Content "$(System.DefaultWorkingDirectory)\report.json" | ConvertFrom-Json
+        $json = Get-Content "$(System.DefaultWorkingDirectory)\reports\report.json" | ConvertFrom-Json
         $s = $json.summary
 
         Write-Host "##vso[task.setvariable variable=TOTAL;isOutput=true]$($s.total)"
@@ -68,6 +68,6 @@ jobs:
   - task: PublishPipelineArtifact@1
     condition: always()
     inputs:
-      targetPath: '$(System.DefaultWorkingDirectory)'
+      targetPath: '$(System.DefaultWorkingDirectory)\reports'
       artifact: 'test-reports'
       publishLocation: 'pipeline'
