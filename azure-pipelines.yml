@@ -37,7 +37,7 @@ jobs:
         --self-contained-html
 
       exit 0
-    displayName: Run pytest and generate reports
+    displayName: Run pytest and generate reportsss
     continueOnError: true   # ✅ ensures reports even if tests fail
 
   # 5️⃣ Debug – confirm report files exist
