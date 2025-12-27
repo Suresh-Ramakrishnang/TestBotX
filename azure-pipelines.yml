@@ -28,14 +28,13 @@ jobs:
 
   # 4️⃣ Run pytest and generate reports (IMPORTANT FIX)
   - powershell: |
-      mkdir reports -Force
       pytest tests `
-          --json-report `
-          --json-report-file=$(System.DefaultWorkingDirectory)\reports\report.json `
-          --html=$(System.DefaultWorkingDirectory)\reports\report.html `
-          --junitxml=$(System.DefaultWorkingDirectory)\reports\results.xml `
-          --self-contained-html
-        exit 0
+        --junitxml=$(System.DefaultWorkingDirectory)\results.xml `
+        --json-report `
+        --json-report-file=report.json
+        --html=$(System.DefaultWorkingDirectory)\report.html `
+        --self-contained-html
+      exit 0
     displayName: Run pytest and generate reports
     continueOnError: true  # ✅ ensures reports even if tests fail
 
