@@ -67,7 +67,7 @@ jobs:
       } | ConvertTo-Json -Depth 5
 
       Invoke-RestMethod `
-        -Uri "http://YOUR_BACKEND_IP:8000/ci/webhook" `
+        -Uri "http://127.0.0.1/:8000/ci/webhook" `
         -Method POST `
         -Body $payload `
         -ContentType "application/json"
