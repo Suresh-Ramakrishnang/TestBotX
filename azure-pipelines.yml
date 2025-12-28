@@ -51,10 +51,9 @@ jobs:
 
       $payload = @{
         pipeline = @{
-          name = "TestBotX"
-          run_id = "$(Build.BuildId)"
-          status = "$(Build.Result)"
-          branch = "$(Build.SourceBranchName)"
+          run_id = $env:BUILD_BUILDID
+          status = $env:BUILD_STATUS
+          branch = $env:BUILD_SOURCEBRANCHNAME
           triggered_by = "telegram"
         }
         summary = @{
