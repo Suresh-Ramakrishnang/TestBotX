@@ -44,26 +44,35 @@ jobs:
       Get-ChildItem "$(System.DefaultWorkingDirectory)"
     displayName: Debug – list files
 
-  # 6️⃣ Extract pytest summary (PIPELINE-SCOPED VARIABLES)
-  - task: PowerShell@2
-    name: pytestSummary
-    displayName: Extract pytest summary
-    inputs:
-      targetType: inline
-      script: |
-        if (-Not (Test-Path "$(System.DefaultWorkingDirectory)\reports\report.json")) {
-          Write-Host "report.json not found"
-          exit 0
+  # 6️⃣ Send test summary via webhook
+  - powershell: |
+      $json = Get-Content report.json | ConvertFrom-Json
+      $summary = $json.summary
+
+      $payload = @{
+        pipeline = @{
+          name = "TestBotX"
+          run_id = "$(Build.BuildId)"
+          status = "$(Build.Result)"
+          branch = "$(Build.SourceBranchName)"
+          triggered_by = "telegram"
         }
+        summary = @{
+          total = $summary.total
+          passed = $summary.passed
+          failed = $summary.failed
+          skipped = $summary.skipped
+          duration_seconds = [math]::Round($summary.duration,2)
+        }
+        timestamp = (Get-Date).ToUniversalTime().ToString("o")
+      } | ConvertTo-Json -Depth 5
 
-        $json = Get-Content "$(System.DefaultWorkingDirectory)\reports\report.json" | ConvertFrom-Json
-        $s = $json.summary
-
-        Write-Host "##vso[task.setvariable variable=TOTAL;isOutput=true]$($s.total)"
-        Write-Host "##vso[task.setvariable variable=PASSED;isOutput=true]$($s.passed)"
-        Write-Host "##vso[task.setvariable variable=FAILED;isOutput=true]$($s.failed)"
-        Write-Host "##vso[task.setvariable variable=SKIPPED;isOutput=true]$($s.skipped)"
-        Write-Host "##vso[task.setvariable variable=DURATION;isOutput=true]$([Math]::Round($s.duration,2))"
+      Invoke-RestMethod `
+        -Uri "http://YOUR_BACKEND_IP:8000/ci/webhook" `
+        -Method POST `
+        -Body $payload `
+        -ContentType "application/json"
+    displayName: Send test summary via webhook
     condition: always()
 
   # 7️⃣ Publish artifacts (optional, but safe)
