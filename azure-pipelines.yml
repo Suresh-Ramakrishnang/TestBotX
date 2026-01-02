@@ -47,7 +47,7 @@ jobs:
 
   # 6️⃣ Send test summary via webhook
   - powershell: |
-      $json = Get-Content report.json | ConvertFrom-Json
+      $json = Get-Content reports\report.json | ConvertFrom-Json
       $summary = $json.summary
 
       $payload = @{
