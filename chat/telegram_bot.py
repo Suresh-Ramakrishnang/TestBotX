@@ -57,73 +57,6 @@ def is_agent_online():
     return False, None
 
 # =========================
-# PIPELINE RUN → BUILD ID
-# =========================
-def get_build_id_from_run(run_id):
-    url = (
-        f"https://dev.azure.com/{AZURE_ORG}/{AZURE_PROJECT}"
-        f"/_apis/pipelines/{AZURE_PIPELINE_ID}/runs/{run_id}"
-        f"?api-version=7.1"
-    )
-
-    resp = requests.get(url, auth=HTTPBasicAuth("", AZURE_PAT))
-    if resp.status_code != 200:
-        print("❌ Pipeline run fetch failed:", resp.text)
-        return None
-
-    data = resp.json()
-    return data.get("resources", {}).get("build", {}).get("id")
-
-# =========================
-# DOWNLOAD REPORTS
-# =========================
-def download_reports(run_id):
-    cmd = [
-        "az", "pipelines", "runs", "artifact", "download",
-        "--run-id", str(run_id),
-        "--artifact-name", "test-reports",
-        "--path", "reports"
-    ]
-
-    env = os.environ.copy()
-    env["AZURE_DEVOPS_EXT_PAT"] = AZURE_PAT
-    env["AZURE_DEVOPS_EXT_ARTIFACTTOOL_PATVAR"] = AZURE_PAT
-
-    result = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        shell=True,
-        env=env
-    )
-
-    if result.returncode != 0:
-        print("❌ Artifact download failed:", result.stderr)
-        return False
-
-    return True
-
-# =========================
-# PARSE PYTEST SUMMARY
-# =========================
-def parse_pytest_summary():
-    path = "reports/report.json"
-    if not os.path.exists(path):
-        return None
-
-    with open(path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    s = data.get("summary", {})
-    return {
-        "total": s.get("total", 0),
-        "passed": s.get("passed", 0),
-        "failed": s.get("failed", 0),
-        "skipped": s.get("skipped", 0),
-        "duration": round(s.get("duration", 0), 2),
-    }
-
-# =========================
 # PIPELINE WATCHER
 # =========================
 def pipeline_watcher(run_id, update):
@@ -161,39 +94,41 @@ def pipeline_watcher(run_id, update):
 
                 if result_status == "succeeded":
                     update.message.reply_text(
-                        "✅ *Pipeline Completed Successfully!* 🎉",
+                        "✅ *Pipeline completed successfully!* 🎉",
                         parse_mode="Markdown"
                     )
-                    update.message.reply_text("📥 Downloading test reports...")
-                    ok = download_reports(run_id)
+                    summary_payload = fetch_summary_from_webapp()
 
-                    if not ok:
-                        update.message.reply_text("❌ Failed to download test reports.")
+                    if summary_payload and "summary" in summary_payload:
+                        
+                        s = summary_payload["summary"]
+                        p = summary_payload.get("pipeline", {})
+                        print("❇️ Summary:", s)
+                        print("❇️ Pipeline Info:", p)
+                        message = (
+                            "📊 *Test Summary – TestBotX*\n\n"
+                            f"🧪 Total: {s.get('total')}\n"
+                            f"✅ Passed: {s.get('passed')}\n"
+                            f"❌ Failed: {s.get('failed')}\n"
+                            f"⚠️ Skipped: {s.get('skipped')}\n"
+                            f"⏱ Duration: {s.get('duration_seconds')}s\n\n"
+                            f"🆔 Run ID: {p.get('run_id')}"
+                        )
+
+                        update.message.reply_text( message, parse_mode="Markdown" )
                     else:
-                        summary = parse_pytest_summary()
-
-                        if summary:
-                            update.message.reply_text(
-                                "📊 *Test Summary*\n\n"
-                                f"🧪 Total: {summary['total']}\n"
-                                f"✅ Passed: {summary['passed']}\n"
-                                f"❌ Failed: {summary['failed']}\n"
-                                f"⚠️ Skipped: {summary['skipped']}\n"
-                                f"⏱ Duration: {summary['duration']}s",
-                                parse_mode="Markdown"
-                            )
-                        else:
-                            update.message.reply_text("⚠️ Unable to parse pytest report.")
+                        update.message.reply_text("⚠️ Pipeline completed but summary not available.")
+                                            
                 elif result_status == "failed":
                     update.message.reply_text(
-                        "❌ *Pipeline Completed with Failures* 🚨",
+                        "❌ *Pipeline completed with failures* 🚨\n"
+                        "📊 Test summary will be posted shortly.",
                         parse_mode="Markdown"
                     )
                 else:
                     update.message.reply_text(
                         f"⚠️ Pipeline completed with status: {result_status}"
                     )
-
                 break
 
             time.sleep(15)
@@ -202,6 +137,30 @@ def pipeline_watcher(run_id, update):
         # 🔓 ALWAYS reset flags
         PIPELINE_RUNNING = False
         CURRENT_RUN_ID = None
+
+def fetch_summary_from_webapp():
+    url = "https://testbotx-webhook-dsccc7h0ckhrcqgk.centralindia-01.azurewebsites.net/ci/summary"
+    try:
+        resp = requests.get(url, timeout=10)
+        if resp.status_code != 200:
+            return None
+        print("✅ WebApp summary fetched")
+        print("❇️ Payload:", resp.json())
+        return resp.json()
+    except Exception as e:
+        print("❌ WebApp fetch error:", e)
+        return None
+
+def send_telegram_message(text):
+    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+    payload = {
+        # "chat_id": CHAT_ID,
+        "text": text,
+        "parse_mode": "Markdown"
+    }
+    requests.post(url, json=payload, timeout=10)
+
+
 # =========================
 # /run_ci
 # =========================
