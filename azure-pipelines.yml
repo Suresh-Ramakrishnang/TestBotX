@@ -45,7 +45,7 @@ jobs:
 
   # 6️⃣ Send test summary via webhook
   - powershell: |
-      $json = Get-Content reports/report.html | ConvertFrom-Json
+      $json = Get-Content reports/report.json | ConvertFrom-Json
       $summary = $json.summary
 
       $payload = @{
@@ -77,7 +77,7 @@ jobs:
   - task: PublishPipelineArtifact@1
     condition: always()
     inputs:
-      targetPath: '$System.DefaultWorkingDirectory)\reports'
+      targetPath: 'reports'
       artifact: 'test-reports'
       publishLocation: 'pipeline'
 
