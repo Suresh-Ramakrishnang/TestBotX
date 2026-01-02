@@ -30,10 +30,8 @@ jobs:
   - powershell: |
       pytest tests `
         --json-report `
-        --json-report-file="$(System.DefaultWorkingDirectory)\report.json" `
-        --html="$(System.DefaultWorkingDirectory)\report.html" `
-        --json-report-file="$(Build.ArtifactStagingDirectory)\pytest\report.json" `
-        --html="$(Build.ArtifactStagingDirectory)\pytest\report.html" `
+        --json-report-file="$(Build.ArtifactStagingDirectory)\reports\report.json" `
+        --html="$(Build.ArtifactStagingDirectory)\reports\report.html" `
         --self-contained-html
       exit 0
     displayName: Run pytest and generate reports
@@ -79,7 +77,7 @@ jobs:
   - task: PublishPipelineArtifact@1
     condition: always()
     inputs:
-      targetPath: '$(Build.ArtifactStagingDirectory)\pytest'
+      targetPath: '$(Build.ArtifactStagingDirectory)\reports'
       artifact: 'test-reports'
       publishLocation: 'pipeline'
 
