@@ -32,8 +32,8 @@ jobs:
         --json-report `
         --json-report-file="$(System.DefaultWorkingDirectory)\report.json" `
         --html="$(System.DefaultWorkingDirectory)\report.html" `
-        # --json-report-file="$(Build.ArtifactStagingDirectory)\pytest\report.json" `
-        # --html="$(Build.ArtifactStagingDirectory)\pytest\report.html" `
+        --json-report-file="$(Build.ArtifactStagingDirectory)\pytest\report.json" `
+        --html="$(Build.ArtifactStagingDirectory)\pytest\report.html" `
         --self-contained-html
       exit 0
     displayName: Run pytest and generate reports

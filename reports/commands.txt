@@ -11,6 +11,7 @@ https://dev.azure.com/sureshn666sr/TestBotX
 git push -u origin main
 
 uvicorn backend.main:app --reload
+uvicorn backend_api.py:app --reload
 
 
 python chat/telegram_bot.py
