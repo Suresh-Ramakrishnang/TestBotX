@@ -29,10 +29,9 @@ jobs:
   # 4️⃣ Run pytest and generate reports (IMPORTANT FIX)
   - powershell: |
       pytest tests `
-        --junitxml="$(System.DefaultWorkingDirectory)\results.xml" `
         --json-report `
-        --json-report-file="$(System.DefaultWorkingDirectory)\report.json" `
-        --html="$(System.DefaultWorkingDirectory)\report.html" `
+        --json-report-file="$(Build.ArtifactStagingDirectory)\pytest\report.json" `
+        --html="$(Build.ArtifactStagingDirectory)\pytest\report.html" `
         --self-contained-html
       exit 0
     displayName: Run pytest and generate reports
@@ -78,7 +77,7 @@ jobs:
   - task: PublishPipelineArtifact@1
     condition: always()
     inputs:
-      targetPath: 'reports'
+      targetPath: '$(Build.ArtifactStagingDirectory)\pytest'
       artifact: 'test-reports'
       publishLocation: 'pipeline'
 
