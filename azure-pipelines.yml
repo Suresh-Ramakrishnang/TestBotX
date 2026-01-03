@@ -22,43 +22,78 @@ jobs:
   # 3️⃣ Install dependencies
   - powershell: |
       python --version
-      # python -m pip install --upgrade pip
       pip install -r requirements.txt
     displayName: Install dependencies
 
-  # 4️⃣ Run pytest and generate reports (IMPORTANT FIX)
+  # 4️⃣ Run pytest and generate reports
   - powershell: |
+      New-Item -ItemType Directory -Force -Path reports | Out-Null
+
       pytest tests `
         --json-report `
-        --json-report-file="$(System.DefaultWorkingDirectory)\reports\report.json" `
-        --html="$(System.DefaultWorkingDirectory)\reports\report.html" `
+        --json-report-file="reports/report.json" `
+        --junitxml="reports/results.xml" `
+        --html="reports/report.html" `
         --self-contained-html
+
       exit 0
     displayName: Run pytest and generate reports
     continueOnError: true  # ✅ ensures reports even if tests fail
 
   # 5️⃣ Debug – confirm report files exist
   - powershell: |
-      Write-Host "Listing working directory:"
-      Get-ChildItem "$(System.DefaultWorkingDirectory)"
+      Write-Host "Listing reports directory:"
+      Get-ChildItem "reports" -Recurse
     displayName: Debug – list files
 
-  # 6️⃣ Send test summary via webhook
+  # 6️⃣ Extract failures for AI
+  - task: PowerShell@2
+    displayName: Extract failures for AI
+    inputs:
+      targetType: inline
+      script: |
+        $reportPath = "reports/report.json"
+        if (!(Test-Path $reportPath)) {
+            Write-Host "report.json not found"
+            exit 0
+        }
+
+        $report = Get-Content $reportPath -Raw | ConvertFrom-Json
+
+        $failures = @()
+        foreach ($test in $report.tests) {
+            if ($test.outcome -eq "failed") {
+                $failures += @{
+                    name    = $test.nodeid
+                    message = $test.call.longrepr
+                }
+            }
+        }
+
+        $payload = @{
+            summary  = $report.summary
+            failures = $failures
+        }
+
+        $payload | ConvertTo-Json -Depth 6 | Out-File "reports/ai_input.json"
+    condition: always()
+
+  # 7️⃣ Send test summary via webhook
   - powershell: |
-      $json = Get-Content reports/report.json | ConvertFrom-Json
+      $json = Get-Content "reports/report.json" -Raw | ConvertFrom-Json
       $summary = $json.summary
 
       $payload = @{
         pipeline = @{
           run_id = $env:BUILD_BUILDID
-          status = $env:BUILD_STATUS
+          status = $env:BUILD_RESULT
           branch = $env:BUILD_SOURCEBRANCHNAME
           triggered_by = "telegram"
         }
         summary = @{
-          total = $summary.total
-          passed = $summary.passed
-          failed = $summary.failed
+          total    = $summary.total
+          passed   = $summary.passed
+          failed   = $summary.failed
           skipped = $summary.skipped
           duration_seconds = [math]::Round($summary.duration,2)
         }
@@ -73,7 +108,7 @@ jobs:
     displayName: Send test summary via webhook
     condition: always()
 
-  # 7️⃣ Publish artifacts (optional, but safe)
+  # 8️⃣ Publish artifacts
   - task: PublishPipelineArtifact@1
     condition: always()
     inputs:
@@ -81,10 +116,11 @@ jobs:
       artifact: 'test-reports'
       publishLocation: 'pipeline'
 
+  # 9️⃣ Publish pytest results (JUnit)
   - task: PublishTestResults@2
     displayName: Publish pytest results
     condition: always()
     inputs:
       testResultsFormat: 'JUnit'
-      testResultsFiles: 'results.xml'
+      testResultsFiles: 'reports/results.xml'
       testRunTitle: 'Pytest Automated Tests'
